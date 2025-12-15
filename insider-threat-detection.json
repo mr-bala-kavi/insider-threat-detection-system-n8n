@@ -1,0 +1,145 @@
+{
+  "name": "Insider Threat Detection Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "WEBHOOK_PATH_PLACEHOLDER",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [-144, -48],
+      "id": "WEBHOOK_NODE_ID",
+      "name": "Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fullTime = $input.first().json.body.time;\nconst onlyTime = fullTime.split(\" \")[1];\nreturn [{ time: onlyTime }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [272, -48],
+      "id": "TIME_EXTRACT_NODE_ID",
+      "name": "Extract Time"
+    },
+    {
+      "parameters": {
+        "jsCode": "const time = $json.time;\nconst [hour, minute] = time.split(\":\").map(Number);\nconst currentMinutes = hour * 60 + minute;\nconst start = 9 * 60;\nconst end = 17 * 60;\nconst isWithinTime = currentMinutes >= start && currentMinutes <= end;\nreturn [{ json: { time, withinOfficeTime: isWithinTime } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, -48],
+      "id": "TIME_CHECK_NODE_ID",
+      "name": "Office Time Check"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.withinOfficeTime }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [688, -48],
+      "id": "OFFICE_TIME_IF_ID",
+      "name": "Is Office Time?"
+    },
+    {
+      "parameters": {
+        "sendTo": "SECURITY_ALERT_EMAIL",
+        "subject": "Unusual Login Time Detected",
+        "emailType": "text",
+        "message": "User ID: {{ $('Webhook').item.json.body.user_id }}\n\nLogin detected outside office hours.",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [896, 48],
+      "id": "TIME_ALERT_EMAIL_NODE",
+      "name": "Send Time Alert",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GMAIL_CREDENTIAL_ID",
+          "name": "GMAIL_ACCOUNT_PLACEHOLDER"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "leftValue": "={{ $json.body.default_ip }}",
+              "rightValue": "={{ $json.body.current_ip }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [16, 64],
+      "id": "IP_CHECK_IF_ID",
+      "name": "Is Default IP?"
+    },
+    {
+      "parameters": {
+        "sendTo": "SECURITY_ALERT_EMAIL",
+        "subject": "Login From New Device",
+        "emailType": "text",
+        "message": "User ID: {{ $json.body.user_id }}\n\nUser logged in from a new IP/device.",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [224, 160],
+      "id": "IP_ALERT_EMAIL_NODE",
+      "name": "Send IP Alert",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "GMAIL_CREDENTIAL_ID",
+          "name": "GMAIL_ACCOUNT_PLACEHOLDER"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Is Default IP?", "type": "main", "index": 0 }]]
+    },
+    "Is Default IP?": {
+      "main": [
+        [{ "node": "Extract Time", "type": "main", "index": 0 }],
+        [{ "node": "Send IP Alert", "type": "main", "index": 0 }]
+      ]
+    },
+    "Extract Time": {
+      "main": [[{ "node": "Office Time Check", "type": "main", "index": 0 }]]
+    },
+    "Office Time Check": {
+      "main": [[{ "node": "Is Office Time?", "type": "main", "index": 0 }]]
+    },
+    "Is Office Time?": {
+      "main": [
+        [],
+        [{ "node": "Send Time Alert", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "active": false
+}
